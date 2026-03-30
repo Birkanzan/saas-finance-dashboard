@@ -1,17 +1,12 @@
 import type { NextAuthConfig } from "next-auth"
-import Google from "next-auth/providers/google"
 
 export const authConfig = {
-  providers: [
-    Google({
-      clientId: process.env.AUTH_GOOGLE_ID,
-      clientSecret: process.env.AUTH_GOOGLE_SECRET,
-    }),
-  ],
+  secret: process.env.AUTH_SECRET || "default_secret",
+  providers: [], // Providers will be added in auth.ts
   session: { strategy: "jwt" },
   callbacks: {
     jwt({ token, user }) {
-      if (user) {
+      if (user?.id) {
         token.id = user.id
       }
       return token

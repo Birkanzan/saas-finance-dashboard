@@ -1,48 +1,83 @@
-import { getMonthlySummary, getExpenses } from "@/actions/expense.actions"
+import { getMonthlySummary, getExpenses, getUserCategories } from "@/actions/expense.actions"
+import { signOut, auth } from "@/auth"
+import { redirect } from "next/navigation"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { ExpenseChart } from "@/components/charts/ExpenseChart"
 import { RecentExpenses } from "@/components/tables/recent-expenses"
-import { Wallet, ArrowUpRight, ArrowDownRight, Activity } from "lucide-react"
+import { BudgetFlipCard } from "@/components/charts/BudgetFlipCard"
+import { Wallet, ArrowUpRight, ArrowDownRight, Activity, Settings, ListChecks, TrendingUp } from "lucide-react"
 import { ModeToggle } from "@/components/theme-toggle"
+import { AddExpenseDialog } from "@/components/forms/add-expense-dialog"
+import { Button } from "@/components/ui/button"
+
+import Link from "next/link"
+
+export const dynamic = "force-dynamic"
 
 export default async function DashboardPage() {
+  const session = await auth()
+  if (!session) {
+    console.log("DASHBOARD: No session, redirecting to signin")
+    redirect("/api/auth/signin")
+  }
+
   const summary = await getMonthlySummary()
   const recentExpenses = await getExpenses()
+  const categories = await getUserCategories()
 
   // Format helper
   const formatCur = (amount: number) => 
     new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY' }).format(amount)
 
   return (
-    <div className="flex-1 space-y-4 p-8 pt-6 min-h-screen">
+    <div className="flex-1 space-y-4 p-8 pt-6 min-h-screen bg-slate-50 dark:bg-slate-950">
       <div className="flex items-center justify-between space-y-2 mb-8">
-        <h2 className="text-3xl font-bold tracking-tight">Dashboard</h2>
+        <h2 className="text-3xl font-bold tracking-tight">Finans Paneli</h2>
         <div className="flex items-center space-x-2">
-          {/* Gelecekte Tarih Seçici eklenecek */}
+          <Link href="/reports">
+            <Button variant="outline" size="sm" className="hidden md:flex gap-2">
+              <TrendingUp className="h-4 w-4" />
+              Analizler
+            </Button>
+          </Link>
+          <Link href="/budgets">
+            <Button variant="outline" size="sm" className="hidden md:flex gap-2">
+              <Activity className="h-4 w-4" />
+              Bütçeler
+            </Button>
+          </Link>
+          <Link href="/settings/categories">
+            <Button variant="outline" size="sm" className="hidden md:flex gap-2">
+              <Settings className="h-4 w-4" />
+              Kategoriler
+            </Button>
+          </Link>
           <ModeToggle />
-          <button className="bg-primary text-primary-foreground hover:bg-primary/90 px-4 py-2 rounded-md font-medium text-sm transition-colors">
-            İndir (PDF)
-          </button>
+          <AddExpenseDialog categories={categories} />
+          <form action={async () => { "use server"; await signOut() }}>
+            <button type="submit" className="bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 px-4 py-2 rounded-md font-medium text-sm transition-colors cursor-pointer">
+              Çıkış
+            </button>
+          </form>
         </div>
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <Card className="hover:shadow-md transition-all">
+        <Card className="hover:shadow-md transition-all border-slate-200 dark:border-slate-800">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Toplam Bakiye</CardTitle>
+            <CardTitle className="text-sm font-medium">Bu Ayki Bütçe</CardTitle>
             <Wallet className="h-4 w-4 text-emerald-500" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{formatCur(summary.totalBalance)}</div>
+            <div className="text-2xl font-bold">{formatCur(summary.monthlyBudgets)}</div>
             <p className="text-xs text-muted-foreground mt-1 text-slate-500">
-              Aylık bütçeye göre kalan tutar
+              Toplam planlanan harcama
             </p>
           </CardContent>
         </Card>
         
-        <Card className="hover:shadow-md transition-all">
+        <Card className="hover:shadow-md transition-all border-slate-200 dark:border-slate-800">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Aylık Gider</CardTitle>
+            <CardTitle className="text-sm font-medium">Bu Ayki Gider</CardTitle>
             <ArrowDownRight className="h-4 w-4 text-red-500" />
           </CardHeader>
           <CardContent>
@@ -50,33 +85,38 @@ export default async function DashboardPage() {
               {formatCur(summary.monthlyExpenses)}
             </div>
             <p className="text-xs text-muted-foreground mt-1 text-slate-500">
-              Bu ayki harcama toplamı
+              {summary.monthlyBudgets > 0 
+                ? `%${Math.round((summary.monthlyExpenses / summary.monthlyBudgets) * 100)} bütçe kullanımı`
+                : "Harcama toplamı"}
             </p>
           </CardContent>
         </Card>
 
-        <Card className="hover:shadow-md transition-all">
+        <Card className="hover:shadow-md transition-all border-slate-200 dark:border-slate-800">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Aylık Bütçe</CardTitle>
+            <CardTitle className="text-sm font-medium">Analiz</CardTitle>
             <ArrowUpRight className="h-4 w-4 text-blue-500" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{formatCur(summary.monthlyBudgets)}</div>
+            <div className="text-2xl font-bold">
+              {summary.monthlyBudgets - summary.monthlyExpenses > 0 ? "+" : ""}
+              {formatCur(summary.monthlyBudgets - summary.monthlyExpenses)}
+            </div>
             <p className="text-xs text-muted-foreground mt-1 text-slate-500">
-              Hedeflenen harcama sınırı
+              Kalan bakiye
             </p>
           </CardContent>
         </Card>
 
-        <Card className="hover:shadow-md transition-all">
+        <Card className="hover:shadow-md transition-all border-slate-200 dark:border-slate-800">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Aktivite</CardTitle>
-            <Activity className="h-4 w-4 text-indigo-500" />
+            <CardTitle className="text-sm font-medium">Kategoriler</CardTitle>
+            <ListChecks className="h-4 w-4 text-indigo-500" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">+{summary.categoriesData.length}</div>
+            <div className="text-2xl font-bold">{summary.categoriesData.length}</div>
             <p className="text-xs text-muted-foreground mt-1 text-slate-500">
-              Aktif harcama kategorisi
+              Aktif harcama alanı
             </p>
           </CardContent>
         </Card>
@@ -85,10 +125,10 @@ export default async function DashboardPage() {
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-7 mt-6">
         <Card className="col-span-4 backdrop-blur-sm shadow-sm border-slate-200 dark:border-slate-800">
           <CardHeader>
-            <CardTitle>Gider Dağılımı</CardTitle>
+            <CardTitle>Gider Dağılımı ve Bütçe Durumu</CardTitle>
           </CardHeader>
-          <CardContent className="pl-2">
-            <ExpenseChart data={summary.categoriesData} />
+          <CardContent>
+            <BudgetFlipCard categoriesData={summary.categoriesData} />
           </CardContent>
         </Card>
         
